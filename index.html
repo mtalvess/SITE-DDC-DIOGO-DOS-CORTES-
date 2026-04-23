@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DDC - Diogo dos Cortes Experience</title>
+    <!-- Tailwind CSS 4 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;900&family=Space+Grotesk:wght@300;400;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <!-- React & Motion Libraries -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style type="text/tailwindcss">
+        @theme {
+            --font-display: "Outfit", sans-serif;
+            --font-body: "Space Grotesk", sans-serif;
+            --font-mono: "JetBrains Mono", monospace;
+            --color-gold: #D4AF37;
+            --color-gold-glow: #9A7B2C;
+            --color-dark-deep: #050505;
+            --color-dark-accent: #0a0a0a;
+            --color-text-muted: #8E9299;
+            --color-glass-surface: rgba(255, 255, 255, 0.05);
+            --color-glass-border: rgba(212, 175, 55, 0.2);
+        }
+
+        @layer base {
+            body {
+                background-color: #050505;
+                color: white;
+                font-family: "Space Grotesk", sans-serif;
+                overflow-x: hidden;
+                background-image: radial-gradient(circle at 50% 50%, rgba(212, 175, 55, 0.05) 0%, transparent 80%);
+            }
+        }
+
+        @layer utilities {
+            .text-gold-gradient {
+                background: linear-gradient(to bottom, #ffffff, #D4AF37);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+            }
+            .glass-card {
+                backdrop-filter: blur(20px);
+                background-color: rgba(255, 255, 255, 0.05);
+                border: 1px solid rgba(212, 175, 55, 0.2);
+                border-radius: 0.75rem;
+            }
+            .loyalty-slot {
+                width: 3rem;
+                height: 3rem;
+                border: 2px dashed rgba(212, 175, 55, 0.3);
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-weight: bold;
+                color: rgba(212, 175, 55, 0.3);
+                transition: all 0.4s ease;
+            }
+            .loyalty-slot.active {
+                background-color: #D4AF37;
+                border-style: solid;
+                color: #050505;
+                box-shadow: 0 0 15px #D4AF37;
+            }
+            .ticket-edge {
+                position: relative;
+            }
+            .ticket-edge::after {
+                content: '';
+                position: absolute;
+                bottom: -10px;
+                left: 0;
+                right: 0;
+                height: 20px;
+                background: radial-gradient(circle, transparent, transparent 50%, #fff 50%, #fff 100%) -10px 0 / 20px 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        const { motion, AnimatePresence } = window.Motion;
+
+        // Icons implementation using Lucide
+        const Icon = ({ name, size = 24, className = "" }) => {
+            const iconRef = useRef(null);
+            useEffect(() => {
+                if (iconRef.current) {
+                    lucide.createIcons({
+                        targets: [iconRef.current]
+                    });
+                }
+            }, [name]);
+            return <i data-lucide={name} style={{ width: size, height: size }} className={className} ref={iconRef}></i>;
+        };
+
+        const SERVICES = [
+            { id: 'cut', name: 'Corte Masculino Premium', price: 20 },
+            { id: 'beard', name: 'Barba & Toalha Quente', price: 10 },
+            { id: 'combo', name: 'Corte + Barba (Combo)', price: 25 },
+            { id: 'freestyle', name: 'Pigmentação / Freestyle', price: 5 },
+            { id: 'eyebrow', name: 'Sobrancelha na Navalha', price: 5 },
+        ];
+
+        const TIME_SLOTS_INITIAL = [
+            { time: '09:00', available: true },
+            { time: '10:00', available: true },
+            { time: '11:00', available: true },
+            { time: '13:00', available: true },
+            { time: '14:00', available: true },
+            { time: '15:00', available: true },
+            { time: '16:00', available: true },
+            { time: '17:00', available: true },
+            { time: '18:00', available: true },
+            { time: '19:00', available: true },
+        ];
+
+        const App = () => {
+            const [selectedServices, setSelectedServices] = useState(new Set());
+            const [slots, setSlots] = useState(TIME_SLOTS_INITIAL);
+            const [selectedSlot, setSelectedSlot] = useState(null);
+            const [step, setStep] = useState(1);
+            const [isTicketReady, setIsTicketReady] = useState(false);
+            const [formData, setFormData] = useState({ name: '', phone: '' });
+            const [filter, setFilter] = useState('all');
+
+            const toggleService = (id) => {
+                const next = new Set(selectedServices);
+                next.has(id) ? next.delete(id) : next.add(id);
+                setSelectedServices(next);
+            };
+
+            const calculateTotal = () => {
+                const base = Array.from(selectedServices).reduce((acc, id) => acc + (SERVICES.find(s => s.id === id)?.price || 0), 0);
+                const discount = selectedServices.size >= 3 ? 0.15 : selectedServices.size >= 2 ? 0.05 : 0;
+                return {
+                    base,
+                    discount: base * discount,
+                    final: base * (1 - discount)
+                };
+            };
+
+            const totals = calculateTotal();
+
+            const handleWhatsAppRedirect = () => {
+                if (selectedServices.size === 0) return;
+                const servicesString = Array.from(selectedServices).map(id => `• ${SERVICES.find(s => s.id === id).name}`).join('\n');
+                const msg = `Olá Diogo! Gostaria de agendar:\n\n${servicesString}\n\nTotal: R$ ${totals.final.toFixed(2)}`;
+                window.open(`https://wa.me/5583987654321?text=${encodeURIComponent(msg)}`, '_blank');
+            };
+
+            const handleBooking = (e) => {
+                e.preventDefault();
+                setSlots(prev => prev.map(s => s.time === selectedSlot ? { ...s, available: false } : s));
+                setIsTicketReady(true);
+            };
+
+            const filteredSlots = slots.filter(s => {
+                if (filter === 'free') return s.available;
+                if (filter === 'busy') return !s.available;
+                return true;
+            });
+
+            return (
+                <div className="min-h-screen">
+                    {/* Header */}
+                    <nav className="fixed top-0 w-full z-50 glass-card rounded-none py-4 px-6 md:px-12 flex justify-between items-center bg-black/80">
+                        <div className="flex items-center gap-2">
+                            <Icon name="scissors" className="text-gold" />
+                            <span className="font-display font-bold text-2xl text-gold">DDC</span>
+                        </div>
+                        <div className="hidden md:flex gap-8 text-[11px] font-bold uppercase tracking-widest text-white/50">
+                            <a href="#experience" className="hover:text-gold">A Experiência</a>
+                            <a href="#calculator" className="hover:text-gold">Preços</a>
+                            <a href="#scheduler" className="hover:text-gold">Agendar</a>
+                            <a href="#location" className="hover:text-gold">Localização</a>
+                        </div>
+                        <div className="w-10"></div>
+                    </nav>
+
+                    {/* Hero */}
+                    <section className="h-screen flex items-center justify-center relative overflow-hidden text-center px-4">
+                        <div className="absolute inset-0 grayscale opacity-20">
+                            <img src="https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&q=80&w=2000" className="w-full h-full object-cover" />
+                        </div>
+                        <div className="relative z-10">
+                            <span className="text-gold uppercase tracking-[0.3em] text-xs font-bold mb-4 block">Experiência Moderna de Barbearia</span>
+                            <h1 className="text-6xl md:text-9xl font-display font-black leading-[0.8] mb-8 text-gold-gradient italic">DIOGO DOS <br/> CORTES</h1>
+                            <p className="max-w-xl mx-auto text-text-muted text-lg md:text-xl font-light mb-12">Referência em estética masculina em São José da Mata.</p>
+                            <div className="flex flex-col md:flex-row gap-4 justify-center">
+                                <a href="#scheduler" className="bg-gold text-black px-10 py-5 rounded-lg font-bold uppercase tracking-widest">Agendar Horário</a>
+                                <a href="#experience" className="glass-card px-10 py-5 rounded-lg font-bold uppercase tracking-widest hover:bg-gold/10">Ver Mais</a>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Stats */}
+                    <section id="experience" className="py-32 px-6 bg-dark-accent">
+                        <div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-16 items-center">
+                            <div className="space-y-8">
+                                <h2 className="text-4xl md:text-6xl font-display font-black uppercase">A ARTE DE <span className="text-gold">TRANSFORMAR</span> SUA AUTOESTIMA</h2>
+                                <p className="text-white/60 text-lg leading-relaxed">Mais de 300 clientes satisfeitos e estilos exclusivos criados com precisão e cuidado.</p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                {[
+                                    { label: "Clientes", value: "+300", icon: "user" },
+                                    { label: "Anos", value: "+5", icon: "clock" },
+                                    { label: "Estilo", value: "Premium", icon: "scissors" },
+                                    { label: "Avaliação", value: "100%", icon: "star" }
+                                ].map((s, i) => (
+                                    <div key={i} className="glass-card p-8 text-center flex flex-col items-center gap-4">
+                                        <Icon name={s.icon} className="text-gold opacity-50" />
+                                        <h3 className="text-3xl font-display font-black">{s.value}</h3>
+                                        <p className="text-text-muted text-[10px] uppercase font-bold tracking-widest">{s.label}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Calculator */}
+                    <section id="calculator" className="py-32 px-6">
+                        <div className="max-w-5xl mx-auto glass-card overflow-hidden grid lg:grid-cols-2">
+                            <div className="p-10 border-r border-glass-border">
+                                <h2 className="text-2xl font-display font-bold mb-8 text-gold uppercase underline decoration-4 decoration-gold">Tabela de Serviços</h2>
+                                <div className="space-y-4">
+                                    {SERVICES.map(s => (
+                                        <button key={s.id} onClick={() => toggleService(s.id)} className={`w-full flex justify-between p-6 rounded-xl border transition-all ${selectedServices.has(s.id) ? 'border-gold bg-gold/5' : 'border-white/5 bg-white/2'}`}>
+                                            <div className="text-left">
+                                                <p className="font-bold text-sm tracking-wide uppercase">{s.name}</p>
+                                                <p className="text-[10px] text-text-muted font-bold">CUIDADO ESPECIALIZADO</p>
+                                            </div>
+                                            <span className="text-lg font-bold text-gold">R$ {s.price.toFixed(2)}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="p-10 bg-black/40 flex flex-col justify-between">
+                                <div>
+                                    <h3 className="text-xs font-bold mb-8 text-gold uppercase tracking-widest">Resumo do Estilo</h3>
+                                    <div className="space-y-4">
+                                        {Array.from(selectedServices).map(id => (
+                                            <div key={id} className="flex justify-between border-b border-white/5 pb-2 text-sm uppercase font-bold">
+                                                <span>{SERVICES.find(s => s.id === id).name}</span>
+                                                <span className="font-mono">R$ {SERVICES.find(s => s.id === id).price.toFixed(2)}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="pt-10 border-t border-glass-border">
+                                    <div className="flex justify-between mb-8">
+                                        <div><p className="text-[10px] text-gold font-bold">DESCONTO</p><p className="text-2xl font-bold">- R$ {totals.discount.toFixed(2)}</p></div>
+                                        <div className="text-right"><p className="text-[10px] text-text-muted font-bold">VALOR FINAL</p><p className="text-4xl font-black italic">R$ {totals.final.toFixed(0)}</p></div>
+                                    </div>
+                                    <button onClick={handleWhatsAppRedirect} disabled={selectedServices.size === 0} className="w-full bg-gold text-black py-5 rounded-lg font-bold uppercase tracking-widest flex items-center justify-center gap-3">
+                                        Confirmar via WhatsApp <Icon name="message-circle" size={18} />
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Scheduler */}
+                    <section id="scheduler" className="py-32 px-6 bg-dark-accent">
+                        <div className="max-w-7xl mx-auto">
+                            <div className="text-center mb-16">
+                                <h2 className="text-4xl md:text-6xl font-display font-black uppercase text-gold">ESTILO EXCLUSIVO</h2>
+                                <p className="text-white/30 text-xs font-bold uppercase tracking-widest mt-4">Sistema de Agendamento Premium</p>
+                            </div>
+
+                            {!isTicketReady ? (
+                                <div className="grid lg:grid-cols-3 gap-12">
+                                    <div className="lg:col-span-2 glass-card p-8">
+                                        <div className="flex gap-4 mb-8 text-[10px] font-bold uppercase opacity-50">
+                                            <button onClick={() => setFilter('free')} className={`flex items-center gap-2 ${filter === 'free' ? 'text-gold' : ''}`}><div className="w-3 h-3 border border-gold" /> Livre</button>
+                                            <button onClick={() => setFilter('busy')} className={`flex items-center gap-2 ${filter === 'busy' ? 'text-gold' : ''}`}><div className="w-3 h-3 bg-white/20" /> Ocupado</button>
+                                            <button onClick={() => setFilter('all')} className="underline">Todos</button>
+                                        </div>
+                                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                            {filteredSlots.map((s, i) => (
+                                                <button key={i} disabled={!s.available} onClick={() => { setSelectedSlot(s.time); setStep(2); }} className={`h-24 rounded-lg font-bold border transition-all ${!s.available ? 'bg-zinc-900 border-zinc-800 text-zinc-700' : selectedSlot === s.time ? 'bg-gold text-black border-gold' : 'border-gold/20 hover:border-gold'}`}>
+                                                    {s.time}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="glass-card p-10 flex flex-col justify-center">
+                                        {step === 1 ? (
+                                            <div className="text-center space-y-6">
+                                                <Icon name="calendar" size={60} className="mx-auto text-gold opacity-20" />
+                                                <p className="text-white/40 text-sm">Escolha seu horário ideal para cuidar do seu visual.</p>
+                                            </div>
+                                        ) : (
+                                            <form onSubmit={handleBooking} className="space-y-6">
+                                                <div className="bg-gold/10 p-4 border border-gold/20 rounded-xl">
+                                                    <p className="text-[10px] font-bold text-gold uppercase mb-1">Horário Selecionado</p>
+                                                    <p className="text-2xl font-bold">{selectedSlot}</p>
+                                                </div>
+                                                <input required className="w-full bg-white/5 border border-white/10 p-4 rounded-xl outline-none" placeholder="Seu Nome" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
+                                                <input required className="w-full bg-white/5 border border-white/10 p-4 rounded-xl outline-none" placeholder="WhatsApp" value={formData.phone} onChange={e => setFormData({...formData, phone: e.target.value})} />
+                                                <button className="w-full bg-gold text-black py-4 rounded-xl font-bold uppercase">Confirmar Reserva</button>
+                                            </form>
+                                        )}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="max-w-md mx-auto">
+                                    <div className="bg-white text-black rounded-lg overflow-hidden font-mono shadow-2xl ticket-edge">
+                                        <div className="p-8 border-b-2 border-dashed border-gray-200">
+                                            <div className="flex justify-between items-center mb-8"><span className="font-bold underline decoration-4 decoration-gold">RESERVA CONFIRMADA</span><span className="text-xs opacity-50">#DDC-XP</span></div>
+                                            <div className="space-y-6">
+                                                <div><p className="text-[10px] opacity-50">CLIENTE:</p><p className="text-xl font-bold uppercase tracking-tight">{formData.name}</p></div>
+                                                <div className="grid grid-cols-2">
+                                                    <div><p className="text-[10px] opacity-50">HORÁRIO:</p><p className="text-xl font-bold">{selectedSlot}</p></div>
+                                                    <div><p className="text-[10px] opacity-50">CATEGORIA:</p><p className="text-xl font-bold text-gold">PREMIUM</p></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="p-8 bg-zinc-50 flex flex-col items-center">
+                                            <div className="w-full h-12 bg-black flex gap-1 p-2">{Array.from({length: 30}).map((_,i) => <div key={i} className={`h-full bg-white flex-1 ${i%3===0 ? 'opacity-100' : 'opacity-20'}`} />)}</div>
+                                            <p className="mt-4 text-[9px] font-bold opacity-30">DIOGO DOS CORTES • SÃO JOSÉ DA MATA</p>
+                                        </div>
+                                        <button onClick={() => setIsTicketReady(false)} className="w-full bg-black text-gold py-6 font-bold uppercase text-xs">Novo Agendamento</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </section>
+
+                    {/* Location */}
+                    <section id="location" className="py-32 px-6">
+                        <div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-16 items-center">
+                            <div className="space-y-8">
+                                <h2 className="text-4xl md:text-6xl font-display font-black uppercase">NOSSA <span className="text-gold">UNIDADE</span></h2>
+                                <div className="space-y-6 text-white/50">
+                                    <div className="flex gap-4"><Icon name="map-pin" className="text-gold" /><div><p className="font-bold text-white">São José da Mata</p><p>Campina Grande, PB</p></div></div>
+                                    <div className="flex gap-4"><Icon name="smartphone" className="text-gold" /><div><p className="font-bold text-white">Contato</p><p>(83) 98765-4321</p></div></div>
+                                </div>
+                            </div>
+                            <div className="aspect-video glass-card rounded-3xl overflow-hidden relative grayscale invert">
+                                <iframe 
+                                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3957.596001550!2d-36.002!3d-7.234!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x7acc2f7d5c58ebb%3A0x67394d13e9a4f475!2zUi4gSm_Do28gTG91cmVuw6dvIFBvcnRvLCAyNzUgLSBTw6NvIEpvc8OpIGRhIE1hdGEsIENhbXBpbmEgR3JhbmRlIC0gUEIsIDU4NDQ0LTAwMA!5e0!3m2!1spt-BR!2sbr!4v1700000000000!5m2!1spt-BR!2sbr" 
+                                    width="100%" height="100%" style={{ border: 0 }} />
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Footer */}
+                    <footer className="py-20 border-t border-white/5 text-center">
+                        <Icon name="scissors" className="text-gold mx-auto mb-6" />
+                        <div className="flex justify-center gap-6 mb-8 text-white/40">
+                             <a href="#"><Icon name="instagram" size={20} /></a>
+                             <a href="#"><Icon name="facebook" size={20} /></a>
+                        </div>
+                        <p className="text-white/20 text-[10px] font-mono tracking-widest uppercase">© 2026 DIOGO DOS CORTES EXPERIENCE • TODOS OS DIREITOS RESERVADOS.</p>
+                    </footer>
+
+                    {/* Floating WA Button */}
+                    <a href="https://wa.me/5583987654321" target="_blank" className="fixed bottom-10 right-10 z-50 glass-card p-5 text-gold flex items-center gap-4 group">
+                        <span className="max-w-0 overflow-hidden group-hover:max-w-[200px] transition-all duration-500 whitespace-nowrap font-bold uppercase text-[10px] tracking-widest">Suporte Premium</span>
+                        <Icon name="message-circle" size={30} />
+                    </a>
+                </div>
+            )
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
